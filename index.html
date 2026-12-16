@@ -222,9 +222,11 @@ footer{margin-top:56px;font-size:13px;color:var(--soft);border-top:1px solid var
     </section>
   </div>
 
-  <footer><a href="degerleme.html" style="color:var(--accent)">Dönem sonu kur değerlemesi</a> (31.03 · 30.06 · 30.09 · 31.12)<br>Test sürümü v1.2 (test). Desteklenen PDF ekstreler: Garanti BBVA (USD / EUR), Türkiye İş Bankası (TL), Ziraat Bankası (TL). Taranmış ve kağıt ekstre desteği hazırlanıyor.</footer>
+  <footer><a href="degerleme.html" style="color:var(--accent)">Dönem sonu kur değerlemesi</a> (31.03 · 30.06 · 30.09 · 31.12)<br>Test sürümü v1.3 (test). Desteklenen PDF ekstreler: Garanti BBVA (USD / EUR), Türkiye İş Bankası (TL), Ziraat Bankası (TL). Taranmış ve kağıt ekstre desteği hazırlanıyor.</footer>
 </main>
 
+<script src="uyelik-ayar.js"></script>
+<script src="uyelik.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>// Garanti BBVA ticari kart PDF ekstre okuyucu — tarayıcıda çalışır, veri hiçbir yere gönderilmez.
@@ -937,6 +939,7 @@ function csvUret(veri, ayar){
 $("csv").addEventListener("click", async ()=>{
   const btn=$("csv"); btn.disabled=true; $("dlMsg").textContent="Hazırlanıyor…";
   try{
+    if(window.UYELIK && !(await UYELIK.indirmeIzni(DATA.info))){ $("dlMsg").textContent=""; return; }
     const ayar=ayarTopla(), veri=cikti();
     const metin=csvUret(veri, ayar);
     const i=veri.info, ad="Muhasebe_Aktarim_"+i.pb+"_"+(i.kart.replace(/\D/g,"")||"kart")+"_"+i.bitis.slice(0,7).replace("-","_")+".csv";
@@ -950,6 +953,7 @@ $("csv").addEventListener("click", async ()=>{
 $("dl").addEventListener("click", async ()=>{
   const btn=$("dl"); btn.disabled=true; $("dlMsg").textContent="Hazırlanıyor…";
   try{
+    if(window.UYELIK && !(await UYELIK.indirmeIzni(DATA.info))){ $("dlMsg").textContent=""; return; }
     const ayar=ayarTopla();
     const veri=cikti();
     const blob=await sablonaYaz(JSZip, b64ToBytes(SABLON_B64), veri, ayar);
