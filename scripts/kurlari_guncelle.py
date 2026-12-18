@@ -14,16 +14,16 @@ UA = {"User-Agent": "Mozilla/5.0 (kur-arsivi; +https://github.com)"}
 
 def cek(gun):
     url = f"https://www.tcmb.gov.tr/kurlar/{gun:%Y%m}/{gun:%d%m%Y}.xml"
-    for deneme in range(3):
+    for deneme in range(5):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=45) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None  # hafta sonu / resmi tatil: TCMB kur yayımlamaz
-            time.sleep(3)
         except Exception:
-            time.sleep(3)
+            pass
+        time.sleep(15 * (deneme + 1))  # TCMB anlık yavaşlarsa biraz bekleyip yeniden dene
     raise RuntimeError(f"TCMB'ye ulaşılamadı: {url}")
 
 
@@ -47,7 +47,7 @@ def main():
     bugun = dt.date.today()
     bas = dt.date.fromisoformat(sys.argv[1]) if len(sys.argv) > 1 else bugun - dt.timedelta(10)
     KLASOR.mkdir(exist_ok=True)
-    yillar, degisti = {}, set()
+    yillar, degisti, hatali = {}, set(), []
     gun = bas
     while gun <= bugun:
         y = gun.year
@@ -56,7 +56,14 @@ def main():
             yillar[y] = json.loads(f.read_text()) if f.exists() else {}
         anahtar = gun.isoformat()
         if gun.weekday() < 5 and anahtar not in yillar[y]:
-            veri = cek(gun)
+            try:
+                veri = cek(gun)
+            except RuntimeError as e:
+                # Bir gün alınamazsa diğer günler yine kaydedilir; eksik gün sonraki çalışmada (son 10 gün) tamamlanır.
+                # Site, eksik günü eski kurla doldurmaz; "kur henüz yayımlanmamış olabilir" uyarısı verir.
+                print(f"::warning::{e} Bir sonraki çalışmada yeniden denenecek.")
+                hatali.append(anahtar)
+                veri = None
             if veri:
                 yillar[y][anahtar] = coz(veri)
                 degisti.add(y)
@@ -66,6 +73,11 @@ def main():
     for y in degisti:
         (KLASOR / f"{y}.json").write_text(json.dumps(dict(sorted(yillar[y].items())), separators=(",", ":")))
     print("güncellenen yıllar:", sorted(degisti) or "yok")
+    if hatali:
+        print("alınamayan günler:", ", ".join(hatali))
+        # Son iki iş gününden eskisi hâlâ eksikse sorun geçici değildir: görev hata versin ki fark edilsin
+        if any(dt.date.fromisoformat(h) < bugun - dt.timedelta(4) for h in hatali):
+            sys.exit(1)
 
 
 if __name__ == "__main__":
