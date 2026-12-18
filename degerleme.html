@@ -145,6 +145,11 @@ async function arsiv(y){ if(ARSIV[y]) return ARSIV[y];
 async function kurBul(pb){
   if(pb==="TRY") return {kur:1, gun:$("tarih").value};
   let d=new Date($("tarih").value+"T00:00:00Z"); const ix=Number($("kurTuru").value);
+  // Değerleme günü arşivin son gününden sonraki bir iş günüyse kur henüz yayımlanmamıştır: eski kura düşme
+  const son=Object.keys(await arsiv(d.getUTCFullYear())).sort().pop();
+  if(son && d.toISOString().slice(0,10)>son){
+    for(let g=new Date(son+"T00:00:00Z"); g<d; ){ g=new Date(g.getTime()+86400000); const wd=g.getUTCDay(); if(wd!==0 && wd!==6) return null; }
+  }
   for(let i=0;i<12;i++){ const k=d.toISOString().slice(0,10); const a=await arsiv(d.getUTCFullYear());
     if(a[k] && a[k][pb]) return {kur:a[k][pb][ix], gun:k}; d=new Date(d-86400000); }
   return null;

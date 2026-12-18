@@ -581,6 +581,15 @@ async function sablonaYaz(JSZip, sablonBytes, data, ayar){
     let kx=await zip.file(K).async("string");
     const ilkGun=serial(inf.baslangic)-15;
     Object.entries(kurlar).forEach(([d,v])=>{ const row=serial(d)-ilkGun+5; if(row>=5 && row<=104) kx=setCell(kx,"D"+row,v); });
+    // Arşivin son gününden sonraki iş günleri: önceki günün kuruna zincirleme düşmesin, "YOK" görünsün (elle kur girilir)
+    const son=ayar.kurSon || Object.keys(kurlar).sort().pop();
+    if(son){
+      let g=serial(son)+1; while([0,6].includes(new Date((g-25569)*86400000).getUTCDay())) g++;
+      for(let row=Math.max(5,g-ilkGun+5); row<=104; row++){
+        const wd=new Date((ilkGun+row-5-25569)*86400000).getUTCDay();
+        if(wd!==0 && wd!==6) kx=setCell(kx,"E"+row,{f:'IF(D'+row+'<>"",D'+row+',IF(C'+row+'<>"",C'+row+',""))'});
+      }
+    }
     kx=setCell(kx,"D4","TCMB Kuru");
     zip.file(K,kx);
     ax=setCell(ax,"B14","Hayır");
@@ -800,7 +809,7 @@ $("belgesizAd").addEventListener("input",()=>{ if(hesapGecerli($("belgesiz").val
 { const a=lsGet("alacak",null); if(a){ $("alacak").dataset.user=a; $("alacak").value=a; } }
 
 
-let KURLAR = {}, ARSIV = {}, ARSIV_HATA = null;
+let KURLAR = {}, ARSIV = {}, ARSIV_HATA = null, KUR_SON = null;
 async function arsivYukle(){
   const i=DATA.info; if(i.pb==="TRY") return;
   const y1=new Date(new Date(i.baslangic+"T00:00:00Z").getTime()-20*86400000).getUTCFullYear(), y2=new Date(i.bitis+"T00:00:00Z").getUTCFullYear();
@@ -814,9 +823,15 @@ async function arsivYukle(){
 function kurlariSec(){
   KURLAR={}; const pb=DATA.info.pb, ix=$("kurTuru").value==="Döviz Satış"?1:0;
   Object.values(ARSIV).forEach(gunler=>Object.entries(gunler).forEach(([d,v])=>{ if(v[pb]) KURLAR[d]=v[pb][ix]; }));
+  KUR_SON=Object.keys(KURLAR).sort().pop()||null;
 }
 function kurBul(iso, gunGeri){
   let d=new Date(iso+"T00:00:00Z"); if(gunGeri) d=new Date(d.getTime()-86400000);
+  // Arşivin son gününden sonraki bir iş gününün kuru gerekiyorsa henüz yayımlanmamış (ya da çekilememiş) demektir:
+  // eski kura düşmek yerine "kur yok" denir; site uyarı gösterir, Excel'de elle kur girilir.
+  if(KUR_SON && d.toISOString().slice(0,10)>KUR_SON){
+    for(let g=new Date(KUR_SON+"T00:00:00Z"); g<d; ){ g=new Date(g.getTime()+86400000); const wd=g.getUTCDay(); if(wd!==0 && wd!==6) return null; }
+  }
   for(let i=0;i<12;i++){ const k=d.toISOString().slice(0,10); if(KURLAR[k]) return KURLAR[k]; d=new Date(d.getTime()-86400000); }
   return null;
 }
@@ -877,7 +892,7 @@ function numaraKaydet(n, adet){
 function ayarTopla(){
   const ayar={firma:$("firma").value.trim(), firmaTuru:$("firmaTuru").value, kartSahibi:$("kartSahibi").value,
     kurTuru:$("kurTuru").value, kurGunu:$("kurGunu").value, pencere:$("pencere").value,
-    alacak:$("alacak").value.trim(), gider:$("gider").value.trim(), kurlar:KURLAR, esleme:eslemeHazirla(),
+    alacak:$("alacak").value.trim(), gider:$("gider").value.trim(), kurlar:KURLAR, kurSon:KUR_SON, esleme:eslemeHazirla(),
     belgesiz:$("belgesiz").value.trim(), fisDonemi:$("fisDonemi").value,
     kdv2:$("kdv2").checked, kdv2Ind:$("kdv2Ind").value.trim(), kdv2Ode:$("kdv2Ode").value.trim(), kdv2Oran:sayiTr($("kdv2Oran").value)};
   if(ayar.kdv2 && (!hesapGecerli(ayar.kdv2Ind)||!hesapGecerli(ayar.kdv2Ode)||!(ayar.kdv2Oran>=0&&ayar.kdv2Oran<=100))) throw new Error("KDV-2 hesapları veya oranı geçersiz.");
