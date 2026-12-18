@@ -222,7 +222,7 @@ footer{margin-top:56px;font-size:13px;color:var(--soft);border-top:1px solid var
     </section>
   </div>
 
-  <footer><a href="degerleme.html" style="color:var(--accent)">Dönem sonu kur değerlemesi</a> (31.03 · 30.06 · 30.09 · 31.12)<br>Test sürümü v1.3 (test). Desteklenen PDF ekstreler: Garanti BBVA (USD / EUR), Türkiye İş Bankası (TL), Ziraat Bankası (TL). Taranmış ve kağıt ekstre desteği hazırlanıyor.</footer>
+  <footer><a href="degerleme.html" style="color:var(--accent)">Dönem sonu kur değerlemesi</a> (31.03 · 30.06 · 30.09 · 31.12)<br>Test sürümü v1.3 (test). Desteklenen PDF ekstreler: Garanti BBVA (USD / EUR / TL), Türkiye İş Bankası (TL), Ziraat Bankası (TL). Taranmış ve kağıt ekstre desteği hazırlanıyor.</footer>
 </main>
 
 <script src="uyelik-ayar.js"></script>
@@ -236,8 +236,10 @@ const KAT = [["RESTORAN","Yemek"],["FAST FOOD","Yemek"],["ULAŞIM","Ulaşım"],[
   ["ELEKTRONİK","Yazılım / Abonelik"],["KARGO","Kargo / Nakliye"]];
 const SKIP_HDR = ["BONUS PROGRAM","MILES&SMILES PROGRAM","EKSTRE ÖZETİ","Toplam","ÖNCEKİ DÖNEM","İşlem Tarihi"];
 
+const YABANCI=new Set(["MAIL","E-MAIL","ONLINE","ORDER","SHOP","FOOD","FAST","DIGITAL"]);
+function harfBirlestir(s){ return s.replace(/(^|\s)((?:[A-ZÇĞİÖŞÜ] ){2,}[A-ZÇĞİÖŞÜ])(?=\s|$)/g,(t,a,b)=>a+b.replace(/ /g,"")); }
 function trTitle(s){
-  return s.split(" ").map(w=>{ if(!w) return w; const low=w.replace(/İ/g,"i").replace(/I/g,"ı").toLocaleLowerCase("tr");
+  return s.split(" ").map(w=>{ if(!w) return w; if(YABANCI.has(w)) return w.charAt(0)+w.slice(1).toLowerCase(); const low=w.replace(/İ/g,"i").replace(/I/g,"ı").toLocaleLowerCase("tr");
     return low.charAt(0).toLocaleUpperCase("tr")+low.slice(1);}).join(" ");
 }
 function num(s){ return parseFloat(s.replace(/\./g,"").replace(",", ".")); }
@@ -289,48 +291,53 @@ function parseGaranti(lines){
   const bitis=new Date(Date.UTC(+m[3],+m[2]-1,+m[1])); info.bitis=iso(bitis);
   m=text.match(/önceki hesap kesim tarihiniz\s+(\d{2} \S+ \d{4})/);
   info.baslangic = m ? iso(new Date(trDate(m[1]).getTime()+86400000)) : iso(new Date(bitis.getTime()-30*86400000));
-  m=text.match(/([\d.]+,\d{2})\s*\w{3}\s*\+\s*([\d.]+,\d{2})\s*\w{3}\s*\+\s*([\d.]+,\d{2})\s*\w{3}\s*-\s*([\d.]+,\d{2})\s*\w{3}\s*=\s*([\d.]+,\d{2})/);
+  m=text.match(/([\d.]+,\d{2})\s*[A-Z]{2,3}\s*\+\s*([\d.]+,\d{2})\s*[A-Z]{2,3}\s*\+\s*([\d.]+,\d{2})\s*[A-Z]{2,3}\s*-\s*([\d.]+,\d{2})\s*[A-Z]{2,3}\s*=\s*([\d.]+,\d{2})/);
   info.donemHarcama = m ? num(m[2]) : null; info.faizUcret = m ? num(m[3]) : null;
   if(m) info.mut={onceki:num(m[1]), harcama:num(m[2]), faiz:num(m[3]), odeme:num(m[4]), borc:num(m[5])};
   info.firma="";
   const ay=Object.keys(AYLAR).join("|");
   const lineRe=new RegExp("^\\s*(\\d{2} (?:"+ay+") \\d{4})\\s{2,}(.+?)\\s{2,}(.*?)([\\d.]+,\\d{2})(\\+?)\\s*$");
   const yerelRe=/([\d.]+,\d{2})\s+([A-Z]{3})\s*$/;
-  let bankaKat="";
+  let bankaKat="", tabloda=false;
   for(const ln of lines){
     const s=ln.trim(); if(!s || s==="bosluk") continue;
+    if(/^İşlem Tarihi\b/.test(s)){ tabloda=true; continue; }
     const mm=ln.replace(/\bbosluk\b/g,"").match(lineRe);
     if(mm){
-      const tarih=trDate(mm[1]), acik=mm[2].trim(); let tutar=num(mm[4]); const arti=mm[5];
+      const tarih=trDate(mm[1]), acik=harfBirlestir(mm[2].trim()); let tutar=num(mm[4]); const arti=mm[5];
       if(acik.includes("ÖDEMENİZ") || (acik.includes("ÖDEME") && arti)) continue;
-      const ym=mm[3].trim().match(yerelRe);
+      const tk=mm[3].match(/x\s*(\d+)\s*=\s*([\d.]+,\d{2})\s*(\d+)\s*\.\s*Taksit/i);
+      const ym=tk?null:mm[3].trim().match(yerelRe);
       let ypb=info.pb, ytut=tutar; if(ym){ ypb=ym[2]; ytut=num(ym[1]); }
       if(arti){ tutar=-tutar; ytut=-ytut; uyarilar.push(iso(tarih)+" "+acik+": iade/alacak olarak eksi alındı"); }
       const hit=KAT.find(([k])=>bankaKat.toUpperCase().includes(k));
-      rows.push({tarih:iso(tarih), aciklama:acik, kategori: ozelKategori(acik) || (hit?hit[1]:(bankaKat?trTitle(bankaKat):"Diğer")),
-                 bankaKat, yerelPb:ypb, yerel:ytut, doviz:tutar, belge:"E"});
+      rows.push({tarih:iso(tarih), aciklama: acik+(tk?" (taksit "+tk[3]+"/"+tk[1]+", toplam "+tk[2]+" "+(info.pb==="TRY"?"TL":info.pb)+")":""),
+                 kategori: ozelKategori(acik) || (hit?hit[1]:(bankaKat?trTitle(bankaKat):tahminKategori(acik))),
+                 bankaKat, yerelPb:ypb, yerel:ytut, doviz:tutar, belge: tk?"D":"E", taksit: !!tk});
       continue;
     }
-    if(s===s.toLocaleUpperCase("tr") && !/\d/.test(s) && !SKIP_HDR.some(h=>s.startsWith(h)) && s.length<60 && /[A-ZÇĞİÖŞÜ]/.test(s))
+    if(tabloda && s===s.toLocaleUpperCase("tr") && !/\d/.test(s) && !SKIP_HDR.some(h=>s.startsWith(h)) && s.length<60 && /[A-ZÇĞİÖŞÜ]/.test(s))
       bankaKat=s;
   }
   return ortakKontrol(info, rows, uyarilar);
 }
 
 // Her bankada öncelikli: nakit çekim, banka faiz/ücret, reklam, yazılım/abonelik
-const OZEL=[[/\bE-?SIM\b|ESIM\.|AIRALO|HOLAFLY|NOMAD ESIM|UBIGI|ROAMING|YURT ?DIŞI PAKET/,"İletişim (yurt dışı)"],
+const OZEL=[[/\bE-?SIM\b|ESIM\.|AIRALO|HOLAFLY|NOMAD ESIM|UBIGI|MOBIMATTER|ROAMING|YURT ?DIŞI PAKET/,"İletişim (yurt dışı)"],
   [/NAKİT ÇEKİM|NAKIT CEKIM|NAKİT AVANS|NAKIT AVANS|\bATM\b|CASH WITHDRAW|CASH ADV/,"Nakit çekim"],
-  [/FAİZ|FAIZ\b|KART ÜCRETİ|KART UCRETI|AİDAT|AIDAT|\bBSMV\b|\bKKDF\b|YILLIK ÜCRET|YILLIK UCRET|ÜYELİK ÜCRET/,"Banka faiz ve ücret"],
+  [/FAİZ|FAIZ\b|KART ÜCRETİ|KART UCRETI|AİDAT|AIDAT|\bBSMV\b|\bKKDF\b|YILLIK ÜCRET|YILLIK UCRET|ÜYELİK ÜCRET|ÜYELİK BEDEL|UYELIK BEDEL|EKSTRE ÜCRET|EKSTRE UCRET/,"Banka faiz ve ücret"],
   [/GOOGLE\s*\*?\s*ADS|FACEBK|META ADS|META PLATFORMS|LINKEDIN ADS|TIKTOK ADS|BING ADS/,"Reklam"],
   [/ADOBE|MICROSOFT|MSFT|\bZOOM\b|SLACK|NOTION|OPENAI|CHATGPT|ANTHROPIC|CLAUDE\.AI|CANVA|DROPBOX|AMAZON WEB|\bAWS\b|GITHUB|AUTODESK|ATLASSIAN|GOOGLE\s*\*?\s*(WORKSPACE|GSUITE|CLOUD)|SIEMENS INDUSTRY ONLINE|SOLIDWORKS|DASSAULT/,"Yazılım / Abonelik"]];
-function ozelKategori(acik){ const u=acik.toLocaleUpperCase("tr"); const h=OZEL.find(([re])=>re.test(u)); return h?h[1]:null; }
+// "Microsoft" Türkçe kuralla "MİCROSOFT" olur; iki büyük harf biçimine de bakılır
+const buyuk = acik => acik.toLocaleUpperCase("tr")+" | "+acik.toUpperCase();
+function ozelKategori(acik){ const u=buyuk(acik); const h=OZEL.find(([re])=>re.test(u)); return h?h[1]:null; }
 // Bankanın sektör başlığı olmayan ekstrelerde açıklamadan kategori tahmini
 const ANAHTAR=[[/VERG[İI]|\bGIB\b|GELİR İDARESİ|GELIR IDARESI/,"Vergi ödemesi"],[/\bSGK\b|SOSYAL GÜVENLİK/,"SGK ödemesi"],
   [/\bHGS\b|\bOGS\b|OTOYOL|KÖPRÜ|KOPRU/,"Ulaşım"],[/PETROL|OPET|SHELL|\bBP\b|TOTAL|AKARYAKIT|AYTEMİZ|AYTEMIZ|\bPO\b|LUKOIL/,"Ulaşım"],
   [/THY|TURK HAVA|PEGASUS|AJET|HAVAYOL|AIRLINE|\bAIR\b/,"Ulaşım"],[/OTEL|HOTEL|KONAKLAMA/,"Konaklama"],
   [/LOKANTA|RESTORAN|RESTAURANT|CAFE|KAFE|YEMEK|GIDA|OTOMAT|BÜFE|BUFE/,"Yemek"],[/SİGORTA|SIGORTA|EMEKLİLİK|EMEKLILIK|HAYAT/,"Sigorta"],
   [/KARGO|YURTİÇİ|ARAS|MNG|\bPTT\b|DHL|UPS|FEDEX/,"Kargo / Nakliye"]];
-function tahminKategori(acik){ const o=ozelKategori(acik); if(o) return o; const u=acik.toLocaleUpperCase("tr"); const h=ANAHTAR.find(([re])=>re.test(u)); return h?h[1]:"Diğer"; }
+function tahminKategori(acik){ const o=ozelKategori(acik); if(o) return o; const u=buyuk(acik); const h=ANAHTAR.find(([re])=>re.test(u)); return h?h[1]:"Diğer"; }
 function oncekiAyArtiBir(bitis){ // önceki kesim tarihi verilmeyen bankalarda: bir ay önceki gün + 1
   const y=bitis.getUTCFullYear(), m=bitis.getUTCMonth(), d=bitis.getUTCDate();
   const son=new Date(Date.UTC(y,m,0)).getUTCDate();
@@ -343,9 +350,14 @@ function ortakKontrol(info, rows, uyarilar){
   Object.entries(say).forEach(([k,n])=>{ if(n>1){ const [t,a,d]=k.split("|");
     uyarilar.push(t+" "+a+" "+d+": aynı gün aynı tutarda "+n+" işlem — mükerrer veya ön provizyon olabilir"); }});
   info.toplamOkunan=Math.round(rows.reduce((a,r)=>a+r.doviz,0)*100)/100;
-  if(info.donemHarcama!==null && Math.round((info.donemHarcama-info.toplamOkunan)*100)!==0)
+  // Bazı ekstrelerde (Garanti TL) ücret satırları da listede: karşılaştırma tutarı harcama + faiz/ücret olur
+  info.kontrolTutar = info.donemHarcama;
+  if(info.donemHarcama!==null && info.faizUcret && Math.round((info.donemHarcama+info.faizUcret-info.toplamOkunan)*100)===0)
+    info.kontrolTutar = Math.round((info.donemHarcama+info.faizUcret)*100)/100;
+  if(info.kontrolTutar!==null && Math.round((info.kontrolTutar-info.toplamOkunan)*100)!==0)
     uyarilar.push("Okunan toplam "+info.toplamOkunan+" ile ekstredeki dönem harcamaları "+info.donemHarcama+" tutmuyor");
-  if(info.faizUcret) uyarilar.push("Ekstrede "+info.faizUcret+" "+info.pb+" faiz/ücret var, ayrıca değerlendirin");
+  const ucr=rows.filter(r=>r.kategori==="Banka faiz ve ücret");
+  if(info.faizUcret) uyarilar.push("Ekstrede "+info.faizUcret+" "+info.pb+" faiz/ücret var"+(ucr.length?"; "+ucr.length+" satır “Banka faiz ve ücret” olarak fişe alındı, tutarı bankanın özetiyle karşılaştırın.":", ayrıca değerlendirin."));
   if(info.mut){ const x=info.mut; info.mut.tutarli = Math.round((x.onceki+x.harcama+x.faiz-x.odeme-x.borc)*100)===0; }
   rows.forEach(r=>{ r.kdv2 = (r.kategori==="Yazılım / Abonelik" || r.kategori==="Reklam"); });
   const k2=rows.filter(r=>r.kdv2).length;
@@ -464,7 +476,7 @@ async function sablonaYaz(JSZip, sablonBytes, data, ayar){
   ax=setCell(ax,"B7", inf.pb);
   ax=setCell(ax,"B8", serial(inf.baslangic));
   ax=setCell(ax,"B9", serial(inf.bitis));
-  ax=setCell(ax,"B10", inf.donemHarcama);
+  ax=setCell(ax,"B10", inf.kontrolTutar ?? inf.donemHarcama);
   ax=setCell(ax,"B11", ayar.kurTuru);
   ax=setCell(ax,"B12", ayar.kurGunu);
   ax=setCell(ax,"B13", w);
@@ -650,10 +662,11 @@ function goster(yeniden){
    ["İşlem", DATA.rows.length],["Okunan toplam", fmt(i.toplamOkunan)+" "+i.pb]].forEach(([k,v])=>{
      const d=document.createElement("div"); const dt=document.createElement("dt"); const dd=document.createElement("dd");
      dt.textContent=k; dd.textContent=v; dd.className="num"; d.append(dt,dd); $("facts").append(d); });
-  const ok = i.donemHarcama!==null && Math.round((i.donemHarcama-i.toplamOkunan)*100)===0;
+  const kt = i.kontrolTutar ?? i.donemHarcama, ok = kt!==null && Math.round((kt-i.toplamOkunan)*100)===0;
   $("check").innerHTML=""; const c=document.createElement("div");
   c.className="msg "+(ok?"ok":"bad");
-  c.textContent= ok ? "✔ Okunan toplam ekstredeki dönem harcamalarıyla birebir tutuyor ("+fmt(i.donemHarcama)+" "+i.pb+")."
+  c.textContent= ok ? (kt!==i.donemHarcama ? "✔ Okunan toplam ekstredeki dönem harcamaları ile faiz/ücretlerin toplamıyla birebir tutuyor ("+fmt(kt)+" "+i.pb+")."
+                         : "✔ Okunan toplam ekstredeki dönem harcamalarıyla birebir tutuyor ("+fmt(kt)+" "+i.pb+").")
                     : "✘ Okunan toplam ekstreyle tutmuyor. Satırları kontrol edin; Excel’deki kontrol de uyarı verecek.";
   $("check").append(c);
   if(i.mut){ const x=i.mut, mm=document.createElement("div"); mm.className="msg "+(x.tutarli?"ok":"warn");
@@ -866,7 +879,12 @@ const sayiTr = v => parseFloat(String(v).replace(",","."));
 ["noOnek","belgeTuru"].forEach(id=>{ const v=lsGet(id,null); if(v!==null) $(id).value=v; $(id).addEventListener("change",()=>lsSet(id,$(id).value)); });
 { const v=lsGet("noSira",null); if(v!==null) $("noSira").value=v; }
 $("noSira").addEventListener("input",()=>{ const ok=/^\d{1,12}$/.test($("noSira").value.trim()); $("noSira").classList.toggle("hata",!ok); if(ok) lsSet("noSira",$("noSira").value.trim()); });
-const ekstreImza = () => DATA ? [DATA.info.banka, DATA.info.kart, DATA.info.bitis, DATA.info.donemHarcama, DATA.rows.length].join("|") : "";
+// Tarayıcıda yalnızca tek yönlü özet tutulur; banka, kart ya da tutar okunur biçimde saklanmaz.
+function ozetle(t){ let a=0xdeadbeef, b=0x41c6ce57; for(let i=0;i<t.length;i++){ const c=t.charCodeAt(i); a=Math.imul(a^c,2654435761); b=Math.imul(b^c,1597334677); }
+  a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909); b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);
+  return "e"+(4294967296*(2097151&b)+(a>>>0)).toString(36); }
+const ekstreImza = () => DATA ? ozetle([DATA.info.banka, DATA.info.kart, DATA.info.bitis, DATA.info.donemHarcama, DATA.rows.length].join("|")) : "";
+{ const k=lsGet("noKayit",null); if(k && Object.keys(k).some(x=>x.includes("|"))){ const y={}; Object.entries(k).forEach(([x,v])=>{ y[x.includes("|")?ozetle(x):x]=v; }); lsSet("noKayit",y); } }
 function fisSayisi(veri, ayar){
   const w=Number(ayar.pencere)===10?10:5, s=new Set();
   veri.rows.forEach(r=>{ if(r.belge==="D") return; s.add(ayar.fisDonemi==="pencere" ? pencereBilgi(r.tarih,w).etiket : r.tarih.slice(0,7)); });
