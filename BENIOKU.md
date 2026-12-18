@@ -27,6 +27,11 @@ Siteniz: `https://KULLANICI-ADINIZ.github.io/ekstre-fis/`
 
 Bundan sonra kurlar her iş günü 15:50'de kendiliğinden güncellenir; hiçbir şey yapmanız gerekmez.
 
+## Üyelik ve ücretsiz deneme
+
+E-posta ile giriş, 14 gün / 3 ekstrelik deneme ve lisans kontrolü için `UYELIK_KURULUM.md` dosyasına bakın.
+`uyelik-ayar.js` boşken üyelik kapalıdır.
+
 ## Notlar
 - Kaynak: TCMB gösterge niteliğindeki kurlar, `tcmb.gov.tr/kurlar` resmi XML arşivi (döviz alış / satış).
 - Desteklenen ekstre biçimi şimdilik: Garanti BBVA ticari kart PDF ekstreleri (USD / EUR).
